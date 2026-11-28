@@ -7,7 +7,7 @@ cumulative curves of the ESSD dataset, and the step-wise Q10 is recomputed by li
 2  categories   steps that both arms complete before their first measurement (interpolated from the origin),
                 mixed steps, and steps bracketed by measurements in both arms: within-trial Q10 by category
 3  regression   trial fixed effects: ln Q10 on carbon respired, share of the incubation elapsed, step category
-4  triplets     soils with three temperatures: at the same respired fraction, does the pair whose cold arm is
+4  triplets     neighbouring temperature triplets: at the same respired fraction, does the pair whose cold arm is
                 about to end rise more than the pair of the two warmer arms? (raw curves, bracketed steps only)
 
 Run with:  python -I scripts/17_end_rise_origin.py
@@ -31,7 +31,7 @@ F = np.arange(0, 40.0001, 0.2)
 
 d3 = read_rdata(ROOT / "external" / "pnas2024_data" / "Q10_global_initial.Rdata")["d3"]
 d3["step"] = np.round(d3.RF / 0.2).astype(int)
-raw = pd.read_csv(ROOT / "data.csv", encoding="latin-1", low_memory=False, usecols=["Exp_ID", "Reference_ID"])
+raw = pd.read_csv(ROOT / "data.csv", encoding="latin-1", low_memory=False, usecols=["Exp_ID", "Reference_ID", "Soil_ID"])
 ref = raw.groupby("Exp_ID").Reference_ID.first()
 long = pd.read_parquet(OUT / "clean_long.parquet")
 long = long[long.Cumu_SOC.notna()]
@@ -177,8 +177,12 @@ rng = np.random.default_rng(0)
 p, bt = tstat(np.arange(len(tp))), np.array([tstat(boot_idx(st, rng)) for _ in range(B)])
 lo, hi = ci(bt)
 names = ["cold pair, last two steps / earlier steps (mean)", "warm pair, same steps / earlier steps (mean)", "cold pair relative to warm pair",
-         "cold pair (median)", "warm pair (median)", "share of soils with cold pair > warm pair"]
-ts_tab = pd.DataFrame({"quantity": names, "value": p, "lo": lo, "hi": hi, "n_soils": len(tp), "n_studies": len(np.unique(st))})
+         "cold pair (median)", "warm pair (median)", "share of triplets with cold pair > warm pair"]
+triplet_soils = tp[["Exp_ID"]].merge(raw.drop_duplicates(), on="Exp_ID", validate="many_to_one")
+ts_tab = pd.DataFrame({"quantity": names, "value": p, "lo": lo, "hi": hi, "n_triplets": len(tp),
+                       "n_experiments": tp.Exp_ID.nunique(),
+                       "n_study_soils": len(triplet_soils[["Reference_ID", "Soil_ID"]].drop_duplicates()),
+                       "n_studies": len(np.unique(st))})
 ts_tab.to_csv(OUT / "end_rise_triplet_summary.csv", index=False)
-print(f"\n4  three-temperature soils: {len(tp)} from {len(np.unique(st))} studies (raw curves, steps between measurements only)")
+print(f"\n4  temperature triplets: {len(tp)} from {len(np.unique(st))} studies (raw curves, steps between measurements only)")
 print(ts_tab.round(3).to_string(index=False))
